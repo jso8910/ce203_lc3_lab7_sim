@@ -71,6 +71,31 @@ test('source upload is editable and layout stays within viewport',async({page})=
     await expect(page.getByRole('textbox',{name:'Assembly source'})).toHaveValue('.ORIG x3000\nHALT\n.END');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
+test('workbench columns resize by dragging and keyboard',async({page})=>{
+    test.skip((await page.evaluate(()=>window.innerWidth))<=750,'Column resizing is hidden in the compact layout');
+    const source=page.locator('.source-panel'),memory=page.locator('.inspection-panel'),keypad=page.locator('.peripherals');
+    const sourceMemory=page.getByRole('button',{name:'Resize Source and Memory panels'});
+    const measure=async()=>({
+        source:(await source.boundingBox()).width,
+        memory:(await memory.boundingBox()).width,
+        keypad:(await keypad.boundingBox()).width
+    });
+    const initial=await measure(),handle=await sourceMemory.boundingBox();
+    await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x+handle.width/2+48,handle.y+handle.height/2);
+    await page.mouse.up();
+    const dragged=await measure();
+    expect(dragged.source).toBeGreaterThan(initial.source+35);
+    expect(dragged.memory).toBeLessThan(initial.memory-35);
+    expect(dragged.keypad).toBeCloseTo(initial.keypad,0);
+    const memoryKeypad=page.getByRole('button',{name:'Resize Memory and Keypad panels'});
+    await memoryKeypad.focus();
+    await page.keyboard.press('ArrowRight');
+    const keyboardResized=await measure();
+    expect(keyboardResized.memory).toBeGreaterThan(dragged.memory+10);
+    expect(keyboardResized.keypad).toBeLessThan(dragged.keypad-10);
+});
 test('backgrounding pauses execution and clears held input',async({page,context})=>{
     await page.getByRole('textbox',{name:'Assembly source'}).fill('.ORIG x3000\nWAIT BR WAIT\n.END');
     await page.getByRole('button',{name:'Assemble & load'}).click();
