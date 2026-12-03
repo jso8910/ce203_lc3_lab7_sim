@@ -23,21 +23,21 @@ npm run build         # Production static export to out/
 
 Edit the source or upload an `.asm` file, then select **Assemble & load**. Assembly errors leave the previous program intact. The editor saves student source locally; restored source must be assembled before it can run. Legacy storage from earlier instructor/demo versions is not restored. No sample solution or preassembled program is bundled. Download saves the current editor text.
 
-Use **Pause**, **Step**, and **Reset** to inspect execution. Reset restores the last loaded image. Click line numbers to toggle source breakpoints. Register, PC, and memory values can be edited while paused; enter hexadecimal (`x3000`) or decimal (`#440`) values. Memory search and paging cover all 65,536 words. The terminal supports standard console traps; Send appends a newline to the input buffer.
+Use **Pause**, **Step**, **Next**, and **Reset** to inspect execution. **Next** advances one instruction, or steps over a `JSR`/`JSRR` call until it returns. Reset restores the last loaded image. A key pressed while paused remains in KPDR until the next instruction executes or the program is reset. Click line numbers to toggle source breakpoints. Register, PC, and memory values can be edited while paused; enter hexadecimal (`x3000`) or decimal (`#440`) values. Memory search and paging cover all 65,536 words.
 
 ## Machine and devices
 
-The engine supports LC-3 user instructions, branches and aliases, standard assembly directives, and host implementations of GETC, OUT, PUTS, IN, PUTSP, and HALT. IN prints a prompt before waiting and echoes its input. HALT prints a message. RTI, supervisor mode, interrupts, and custom trap handlers produce errors rather than pretending to execute. The assembler uses the second-edition LC-3 convention that LEA updates condition codes.
+The engine supports LC-3 user instructions, branches and aliases, standard assembly directives, and host implementations of GETC, OUT, PUTS, IN, PUTSP, and HALT. Console traps are implemented in the engine, but the workbench has no console input/output interface. HALT prints a message to the engine output. RTI, supervisor mode, interrupts, and custom trap handlers produce errors rather than pretending to execute. The assembler uses the second-edition LC-3 convention that LEA updates condition codes.
 
 | Device | Address | Behavior |
 | --- | --- | --- |
-| KPDR | x4400 | ASCII key; zero on release |
-| KPSR | x4402 | Milliseconds held; zero on release |
+| KPDR | x4400 | ASCII key; zero on release unless pressed while paused, when it remains until execution advances or reset |
+| KPSR | x4402 | Milliseconds held; zero on release unless pressed while paused, when it remains until execution advances or reset |
 | FGDR | x4408 | Output frequency in Hz |
 | FGCR | x440A | Nonzero enables output |
 | GLCR | x4600 | Elapsed running milliseconds, wrapping at 65,536 |
 
-The newest press replaces the previous one. Input registers are read-only to program stores. Both timers wrap at 16 bits, run independently of instruction speed, and freeze during pause and stepping. This is an instruction-level model, not a cycle-accurate hardware implementation. Pause, HALT, faults, and backgrounding silence audio while preserving output registers. Backgrounding pauses execution; lost focus releases held keys. Output can continue while a running program waits for console input. Invalid or above-Nyquist audio frequencies are silent.
+The newest press replaces the previous one. Input registers are read-only to program stores. Execution uses a fixed instruction rate. Both timers wrap at 16 bits and freeze during pause and stepping. This is an instruction-level model, not a cycle-accurate hardware implementation. Pause, HALT, faults, and backgrounding silence audio while preserving output registers. Backgrounding pauses execution; lost focus releases held keys unless they were latched while paused. Programs may wait for console input, but the workbench has no console interface. Invalid or above-Nyquist audio frequencies are silent.
 
 The assignment’s nine frequencies are 440, 466, 493, 523, 554, 587, 622, 698, and 783 Hz. Device behavior includes the extra timer registers in the extended handout. No dedicated recording interface is included.
 
@@ -53,7 +53,7 @@ cd ../..
 npm run test:e2e
 ```
 
-The suite starts the development server and checks blank startup, breakpoints, stepping, error recovery, console input, uploads, backgrounding, and desktop/mobile overflow. Browser tests require registry access during setup. Also manually check the keypad and buzzer appearance, hold/release with touch and mouse, and audible tones with mute and volume controls.
+The suite starts the development server and checks blank startup, breakpoints, stepping, error recovery, the removed console interface, uploads, backgrounding, and desktop/mobile overflow. Browser tests require registry access during setup. Also manually check the keypad and buzzer appearance, hold/release with touch and mouse, and audible tones with mute and volume controls.
 
 ## Organization
 

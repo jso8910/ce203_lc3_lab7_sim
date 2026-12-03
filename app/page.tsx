@@ -10,8 +10,8 @@ function parseWord(text:string) { const s=text.trim(); const n=/^x[\da-f]+$/i.te
 function highlight(line:string) { return line.split(/(;.*$|\b(?:R[0-7]|ADD|AND|NOT|LDI?|LDR|LEA|STI?|STR|BR[NZP]*|JSRR?|JMP|RET|HALT|GETC|OUT|PUTS|IN|PUTSP)\b|\.[A-Z]+|#[+-]?\d+|\bx[\da-f]+\b)/gi).map((part,i)=><span key={i} className={part.startsWith(';')?'comment':/^(R[0-7]|#|x[\da-f])/i.test(part)?'literal':/^(\.|ADD|AND|NOT|LD|LEA|ST|BR|JS|JMP|RET|HALT|GETC|OUT|PUTS|IN|PUTSP)/i.test(part)?'opcode':''}>{part}</span>); }
 export default function Page() {
     const [source,setSource]=useState(''), [loadedSource,setLoadedSource]=useState(''), [state,setState]=useState(empty);
-    const [image,setImage]=useState<Image|null>(null), [message,setMessage]=useState(''), [breaks,setBreaks]=useState<number[]>([]), [speed,setSpeed]=useState(100000),[memoryStart,setMemoryStart]=useState(0x3000),[address,setAddress]=useState('x3000');
-    const [muted,setMuted]=useState(false),[volume,setVolume]=useState(.35),[audioReady,setAudioReady]=useState(false),[terminal,setTerminal]=useState(''),[tab,setTab]=useState('memory'),[lineColors,setLineColors]=useState(true),[binary,setBinary]=useState(false);
+    const [image,setImage]=useState<Image|null>(null), [message,setMessage]=useState(''), [breaks,setBreaks]=useState<number[]>([]), [memoryStart,setMemoryStart]=useState(0x3000),[address,setAddress]=useState('x3000');
+    const [muted,setMuted]=useState(false),[volume,setVolume]=useState(.35),[audioReady,setAudioReady]=useState(false),[lineColors,setLineColors]=useState(false),[binary,setBinary]=useState(false);
     const worker=useRef<Worker|null>(null),audio=useRef<BuzzerAudio|null>(null),overlay=useRef<HTMLPreElement|null>(null),editor=useRef<HTMLTextAreaElement|null>(null),gutter=useRef<HTMLDivElement|null>(null);
     const send=(cmd:Command)=>worker.current?.postMessage(cmd);
     useEffect(()=> {
@@ -27,7 +27,7 @@ export default function Page() {
         return ()=>{w.terminate();audio.current?.dispose();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',release);document.removeEventListener('visibilitychange',visibility);};
     },[]);
     useEffect(()=>{try{localStorage.setItem('lc3-keypad-student-source-v1',source);}catch{}},[source]);
-    useEffect(()=>{const addresses=image?Object.entries(image.lines).filter(([,line])=>breaks.includes(line)).map(([addr])=>Number(addr)):[];send({type:'configure',speed,breakpoints:addresses,memoryStart});},[speed,breaks,image,memoryStart]);
+    useEffect(()=>{const addresses=image?Object.entries(image.lines).filter(([,line])=>breaks.includes(line)).map(([addr])=>Number(addr)):[];send({type:'configure',breakpoints:addresses,memoryStart});},[breaks,image,memoryStart]);
     const sounding=state.running&&state.devices[3]!==0&&state.devices[2]>0;
     useEffect(()=>{audio.current?.update(state.devices[2],sounding&&!muted,volume);},[state.devices,sounding,muted,volume,audioReady]);
     async function enableAudio(){try{await audio.current?.enable();setAudioReady(true);}catch{setMessage('Audio is unavailable. The device registers still work.');}}
@@ -58,13 +58,11 @@ export default function Page() {
 
             </section>
             <section className="inspection-panel">
-                <div className="section-bar inspection-tabs" role="tablist" aria-label="Debugger">
-                    <button role="tab" aria-selected={tab==='memory'} onClick={()=>setTab('memory')}>Memory</button>
-                    <button role="tab" aria-selected={tab==='terminal'} onClick={()=>setTab('terminal')}>Console{state.waiting?' •':''}</button>
-                    {tab==='memory'&&<label className="check section-end"><input type="checkbox" checked={binary} onChange={e=>setBinary(e.target.checked)}/>Binary</label>}
+                <div className="section-bar">
+                    <h2>Memory</h2>
+                    <label className="check section-end"><input type="checkbox" checked={binary} onChange={e=>setBinary(e.target.checked)}/>Binary</label>
                 </div>
-                <div className="inspection-content" role="tabpanel">
-                    {tab==='memory'&&<>
+                <div className="inspection-content">
                         <form className="memory-search" onSubmit={e=>{e.preventDefault();try{setMemoryStart(Math.min(65504,parseWord(address)));}catch(e){setMessage((e as Error).message);}}}>
                             <label>Address <input aria-label="Memory address" value={address} onChange={e=>setAddress(e.target.value)}/></label><button>Go</button>
                             <button type="button" onClick={()=>{setMemoryStart(Math.max(0,memoryStart-32));setAddress(hex(Math.max(0,memoryStart-32)));}}>Previous</button>
@@ -76,14 +74,12 @@ export default function Page() {
                             return <tr key={address} className={current?'pc-row':''} style={lineColors&&line?{backgroundColor:lineColor(line)}:undefined}><td>{current?'▸':''}</td><td>{hex(address)}</td><td><button title="Edit word while paused" disabled={state.running} onClick={()=>edit('memory',address,v)}>{hex(v)}</button></td>{binary&&<td className="binary-word">{v.toString(2).padStart(16,'0').replace(/(.{4})(?=.)/g,'$1 ')}</td>}<td>{v>32767?v-65536:v}</td><td className="source-word">{line?loadedLines[line-1]?.trim():''}</td><td>{line||''}</td></tr>;
                         })}</tbody></table></div>
                         <div className="table-note">Memory values are live. Click a word to edit while paused.</div>
-                    </>}
-                    {tab==='terminal'&&<div className="console-panel"><pre className="terminal" aria-label="Console output">{state.output||'Console ready. GETC / IN wait for input below.'}{state.waiting?'\nWaiting for keyboard input…':''}</pre><form className="terminal-form" onSubmit={e=>{e.preventDefault();send({type:'input',text:terminal+'\n'});setTerminal('');}}><input aria-label="Terminal input" placeholder="Console input" value={terminal} onChange={e=>setTerminal(e.target.value)}/><button>Send</button></form></div>}
                 </div>
             </section>
         </div>
         <section className="machine-panel">
             <div className="section-bar"><h2>Machine</h2><span className={'status '+(state.running?'live':'')}>{status}</span><span className="section-end">{state.instructions.toLocaleString()} instructions</span></div>
-            <div className="transport"><button className="primary" onClick={load}>Assemble &amp; load</button><button disabled={!image||state.halted||!!state.error} onClick={()=>{if(state.running)send({type:'pause'});else{void enableAudio();send({type:'run'});}}}>{state.running?'Ⅱ Pause':'▶ Run'}</button><button disabled={!image||state.running||state.halted||!!state.error} onClick={()=>send({type:'step'})}>Step</button><button disabled={!image} onClick={()=>send({type:'reset'})}>Reset</button><label className="speed">Speed <select aria-label="Execution speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}><option value={100}>100 instr/s</option><option value={10000}>10k instr/s</option><option value={100000}>100k instr/s</option><option value={1000000}>1M instr/s</option></select></label></div>
+            <div className="transport"><button className="primary" onClick={load}>Assemble &amp; load</button><button disabled={!image||state.halted||!!state.error} onClick={()=>{if(state.running)send({type:'pause'});else{void enableAudio();send({type:'run'});}}}>{state.running?'Ⅱ Pause':'▶ Run'}</button><button disabled={!image||state.running||state.halted||!!state.error} onClick={()=>send({type:'step'})}>Step</button><button disabled={!image||state.running||state.halted||!!state.error} onClick={()=>send({type:'next'})}>Next</button><button disabled={!image} onClick={()=>send({type:'reset'})}>Reset</button></div>
             <div className={'message '+(state.error||message.startsWith('Line')?'error':'')} role="status">{state.error||message||(image?'Program loaded. Run or step to execute.':'Write or upload your program, then assemble & load.')}</div>
             <div className="register-grid">{state.registers.map((v,i)=><button disabled={state.running} key={i} onClick={()=>edit('register',i,v)}><span>R{i}</span><strong>{hex(v)}</strong><small>{v>32767?v-65536:v}</small></button>)}<button disabled={state.running} onClick={()=>edit('pc',0,state.pc)}><span>PC</span><strong>{hex(state.pc)}</strong></button><div className="cc-register"><span>CC</span><div>{['N','Z','P'].map((flag,i)=><b key={flag} className={state.cc===[4,2,1][i]?'selected':''}>{flag}</b>)}</div></div></div>
         </section>
@@ -103,6 +99,6 @@ export default function Page() {
             <div className="io-panel"><div className="section-bar"><h2>Device registers</h2><span>Memory-mapped I/O</span></div><table className="io-table"><thead><tr><th>Register</th><th>Address</th><th>Value</th><th>Meaning</th></tr></thead><tbody>{['KPDR','KPSR','FGDR','FGCR','GLCR'].map((name,i)=><tr key={name}><th>{name}</th><td>{['x4400','x4402','x4408','x440A','x4600'][i]}</td><td data-testid={name}>{hex(state.devices[i])}</td><td>{[state.devices[0]?`Key ${String.fromCharCode(state.devices[0])}`:'No key pressed',`${state.devices[1]} ms`,`${state.devices[2]} Hz`,state.devices[3]?'Enabled':'Disabled',`${state.devices[4]} ms`][i]}</td></tr>)}</tbody></table><p className="io-note">The keypad writes KPDR. Your program controls the speaker through FGDR and FGCR.</p></div>
         </section>
         </div>
-        <details className="help"><summary>Usage &amp; supported LC-3 features</summary><p>Assemble &amp; load installs the editor’s source. Run executes that loaded program; pad presses only change KPDR. Reset restores the last assembled image. Click line numbers for breakpoints and paused register or memory values to edit. Breakpoints apply to the loaded source.</p><p>Timers count real milliseconds while running, independently of instruction speed, and freeze while paused or stepping. KPSR clears to zero on release. Background tabs pause automatically. Pausing silences audio without clearing FGCR. This is an instruction-level model, not a cycle-accurate implementation.</p><p>Standard user instructions and GETC, OUT, PUTS, IN, PUTSP, HALT are supported. IN prints a prompt and echoes input; HALT prints a message. LEA updates condition codes under the second-edition ISA. Supervisor mode, RTI, interrupts, and custom trap handlers are not implemented. Device input registers are read-only to program stores. Audio frequencies above the browser’s Nyquist limit are silent.</p></details>
+        <details className="help"><summary>Usage &amp; supported LC-3 features</summary><p>Assemble &amp; load installs the editor’s source. Run executes that loaded program; pad presses only change KPDR. A key pressed while paused stays in KPDR until the next instruction executes or the program is reset. Reset restores the last assembled image. Click line numbers for breakpoints and paused register or memory values to edit. Breakpoints apply to the loaded source.</p><p>Timers count real milliseconds while running and freeze while paused or stepping. KPSR clears to zero on release, except for a key pressed while paused, which remains until execution advances or reset. Background tabs pause automatically. Pausing silences audio without clearing FGCR. This is an instruction-level model, not a cycle-accurate implementation.</p><p>Standard user instructions and GETC, OUT, PUTS, IN, PUTSP, HALT are supported. Console traps are handled by the engine, but no console interface is provided. HALT prints a message in engine output. LEA updates condition codes under the second-edition ISA. Supervisor mode, RTI, interrupts, and custom trap handlers are not implemented. Device input registers are read-only to program stores. Audio frequencies above the browser’s Nyquist limit are silent.</p></details>
     </main>;
 }
